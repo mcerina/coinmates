@@ -1,6 +1,11 @@
--- At a few frames, save the state and dump every save state item by name (a frame later), then exit: two runs
--- that should be identical are compared on the state files, and the dumps say which items differ.
--- Environment: STATE_FRAMES (default "2 60 300 600"), STATE_DUMP (directory of the dumps).
+-- At a few frames, save the state and dump every save state item by name (a frame later), then
+-- exit: two runs that should be identical are compared on the dumps.
+-- Environment:
+--   STATE_FRAMES  frames to save and dump at (default "2 60 300 600")
+--   STATE_DUMP    directory of the dumps
+--   STATE_RELOAD  a frame: save the state there and load it back right after, so that the run
+--                 goes on from the loaded state; the frames are counted as emulated, so a run
+--                 with a reload compares with one without
 local frames = {}
 local last = 0
 for f in string.gmatch(os.getenv("STATE_FRAMES") or "2 60 300 600", "%d+") do
@@ -8,6 +13,7 @@ for f in string.gmatch(os.getenv("STATE_FRAMES") or "2 60 300 600", "%d+") do
 	last = math.max(last, tonumber(f))
 end
 local dumpdir = os.getenv("STATE_DUMP")
+local reload = tonumber(os.getenv("STATE_RELOAD") or "")
 local names
 
 local function dump(frame)
@@ -39,18 +45,32 @@ local function dump(frame)
 	idx:close()
 end
 
-local count = 0
+local frame = 0
+local loading = false
+local reloaded = false
 local exiting = false
 sub = emu.add_machine_frame_notifier(function()
 	if exiting then return end
-	count = count + 1
-	if frames[count] then
-		manager.machine:save("f" .. count)
+	frame = frame + 1
+	if loading then
+		-- the load ran after the previous frame: this one follows the saved frame again
+		frame = reload + 1
+		loading = false
+	end
+	if frames[frame] then
+		manager.machine:save("f" .. frame)
+	end
+	if reload and frame == reload then
+		manager.machine:save("reload")
+	elseif reload and frame == reload + 1 and not reloaded then
+		reloaded = true
+		loading = true
+		manager.machine:load("reload")
 	end
 	-- the save runs after this frame: items filled in by their device's pre-save (ymfm's blob)
 	-- are up to date a frame later
-	if dumpdir and frames[count - 1] then dump(count - 1) end
-	if count > last + 1 then
+	if dumpdir and frames[frame - 1] then dump(frame - 1) end
+	if frame > last + 1 then
 		exiting = true
 		manager.machine:exit()
 	end

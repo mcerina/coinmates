@@ -27,11 +27,17 @@ ROMPATH=/path/to/roms netplay/upstream/dethash.sh ./mame current sets.txt
 
 | | What | Status |
 |---|---|---|
-| 1 | Data missing from save states | in preparation |
+| 1 | [Data missing from save states](#1-data-missing-from-save-states) | ready |
 | 2 | [State saved before anything initialises it](#2-state-saved-before-anything-initialises-it) | ready |
 | 3 | Drivers whose state depends on what is drawn or on unfilled ROM regions | in preparation |
 | 4 | Core: scheduler and timers, identical states for identical runs | in preparation |
 | 5 | ymfm (its own repository): state missing from its save states | in preparation |
+
+### 1. Data missing from save states
+
+State that a load lost, or rebuilt as something other than what was running: the value last written to each input port's output and write fields (an EEPROM clock could gain or lose an edge), the K054539 channel positions, the YM2151 reset line, POKEY output, VLM5030 interpolation, Votrax clocks and the RC filter rate, the PSX SPU voices and sample cache, the PSX counters and SIO timers adjusted again on load, the SH7604 interrupt vector (hidden by a member of the same name) and DMA, the whole DS2404, `start_raw()` samples (tmnt's title music), mitchell's banks and skykid's IRQ masks. In Coinmates these showed up as desyncs in `xmen`, `dino`, `p47`, `soldivid`, `rdft`, `raystorm`, `gdarius2` and others.
+
+Checked with `RELOAD=450 dethash.sh`: the second and third runs save the state at frame 450 and load it straight back, on top of the second pull request. Some device item differs after the load in **11** sets without the pull request, in **8** with it, all of them for the other pull requests.
 
 ### 2. State saved before anything initialises it
 
