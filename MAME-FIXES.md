@@ -29,7 +29,7 @@ ROMPATH=/path/to/roms netplay/upstream/dethash.sh ./mame current sets.txt
 |---|---|---|
 | 1 | [Data missing from save states](#1-data-missing-from-save-states) | ready |
 | 2 | [State saved before anything initialises it](#2-state-saved-before-anything-initialises-it) | ready |
-| 3 | Drivers whose state depends on what is drawn or on unfilled ROM regions | in preparation |
+| 3 | [Video: state that depends on drawing, or differs after a load](#3-video-state-that-depends-on-drawing-or-differs-after-a-load) | ready |
 | 4 | Core: scheduler and timers, identical states for identical runs | in preparation |
 | 5 | ymfm (its own repository): state missing from its save states | in preparation |
 
@@ -46,5 +46,11 @@ Members registered in save states that nothing sets before the first save. Fixed
 Most of them only make the states differ while the games play the same: the Z80's data latches alone differ in 121 of the 256 sets, the Neo Geo memory card's data in 35 when no card is inserted. Some change what the game does: the Z180's ASCI could start its receive timer from leftover memory (`cadash`).
 
 Checked with `dethash.sh` on the 256 sets: on MAME's master of 4 December 2026, some device item differs between the runs in **190** sets; with the pull request, in **2** (`narc` and `smashtv`, for their graphics region, which is the third pull request's).
+
+### 3. Video: state that depends on drawing, or differs after a load
+
+Drawing that changed the machine: `machine().rand()` used for noise on screen (tecmo_mix, macrossp), the System 16A sprite chip writing back to sprite RAM (now always drawn), scratch sprite and vector state saved. State that a load computed and the running machine did not, or not the same way: deco_ace palette, tc0110pcr pens, tc0480scp scroll values, k056832 page layout. And midyunit's 8 MB graphics regions, filled only in part and not cleared.
+
+Checked with `RELOAD=450 FRAMESKIP=3 dethash.sh`, on top of the first two pull requests, leaving out what only drawing reads: some device item differs in **9** sets without the pull request, in **2** with it (for the fourth and fifth).
 
 AI disclosure: the fixes, the tools and this page were made with the help of Claude Opus 5.5.
