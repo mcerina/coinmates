@@ -20,12 +20,13 @@ Every difference was followed to the item of the state that differed, then to th
 [`netplay/upstream/dethash.sh`](netplay/upstream/dethash.sh) needs only a MAME build, the ROMs, and Linux with glibc. It runs each set three times from power-on, the second and third with the heap filled with a different byte, and at a few frames a Lua script ([`statehash.lua`](netplay/upstream/statehash.lua)) dumps every save state item by name. The three runs should be identical; the script lists the items that are not. Options make the runs harder to pass:
 
 - `BOT=1`: the script plays (coins, starts, joystick and buttons that depend only on the set and the frame), rather than leaving the game in attract mode;
-- `RELOAD=240`: the second and third runs save the state every 240 frames and load it straight back, so what a load loses shows;
+- `RELOAD=16 BACK=8`: the second and third runs save the state every 16 frames and load it back 8 frames later, playing those frames again, as rollback netplay does, so what a load loses shows (loaded right after the save, what is missing would still hold almost the same value); with the bot, no reload spans the frames where it presses coins and starts, as the countdown of a `PORT_IMPULSE` input is not in save states;
+- `FRESH=601`: a fourth run starts MAME again and loads the state the first run saved at frame 601, so what a load leaves as it was at power-on shows;
 - `FRAMESKIP=3`: they skip drawing, so what depends on drawing shows; `IGNORE` leaves out the three items that drawing keeps from frame to frame and the game never reads (the expression is in the script).
 
 ```
 ROMPATH=/path/to/roms netplay/upstream/dethash.sh ./mame current sets.txt
-ROMPATH=/path/to/roms BOT=1 RELOAD=240 FRAMESKIP=3 IGNORE='...' STATE_FRAMES='601 1202 1803 2407 3006 3607' \
+ROMPATH=/path/to/roms BOT=1 RELOAD=16 BACK=8 FRESH=601 FRAMESKIP=3 IGNORE='...' STATE_FRAMES='601 1202 1803 2407 3006 3607' \
   netplay/upstream/dethash.sh ./mame current sets.txt
 ```
 
@@ -43,7 +44,7 @@ ROMPATH=/path/to/roms BOT=1 RELOAD=240 FRAMESKIP=3 IGNORE='...' STATE_FRAMES='60
 
 State that a load lost, or rebuilt as something other than what was running: the value last written to each input port's output and write fields (an EEPROM clock could gain or lose an edge), the K054539 channel positions, the YM2151 reset line, POKEY output, VLM5030 interpolation, Votrax clocks and the RC filter rate, the PSX SPU voices and sample cache, the PSX counters and SIO timers adjusted again on load, the SH7604 interrupt vector (hidden by a member of the same name) and DMA, the whole DS2404, `start_raw()` samples (tmnt's title music), mitchell's banks and skykid's IRQ masks. In Coinmates these showed up as desyncs in `xmen`, `dino`, `p47`, `soldivid`, `rdft`, `raystorm`, `gdarius2` and others.
 
-Checked with the bot, reloads every 240 frames and frameskip, on top of the second pull request: some device item differs in **60** sets without the pull request, in **53** with it. The 7 it fixes are `xmen` (whose sound CPU took another path after a load), `bucky`, `moomesa`, `xexex`, `raystorm`, `gdarius2` and `wow`; the 53 left are for the other pull requests, except `ripoff`. The other fixes need what the fork does and this test does not: loads many times a second during real play.
+Checked with the bot, rollbacks of 8 frames every 16, a fresh load and frameskip, on top of the second pull request: some device item differs in **74** sets without the pull request, in **62** with it. The 12 it fixes are `xmen` (whose sound CPU took another path after a load), `bucky`, `moomesa`, `xexex`, `gauntlet`, `gaunt2`, `raystorm`, `gdarius2`, `salamand`, `wow`, `spang` and `slammast` (and `dino`'s EEPROM); the 62 left are for the other pull requests, except `ripoff`. The SH7604, DS2404, samples and skykid fixes do not show in this test: they were found by the sync test, rolling back on every frame for ten minutes, and by players joining a session in progress, which loads the host's state in a newly started MAME.
 
 ### 2. State saved before anything initialises it
 
@@ -57,18 +58,18 @@ Checked with `dethash.sh` on the 256 sets: on MAME's master of 4 December 2026, 
 
 Drawing that changed the machine: `machine().rand()` used for noise on screen (tecmo_mix, macrossp), the System 16A sprite chip writing back to sprite RAM (now always drawn). Scratch space of drawing saved, so that the state depended on which frames were drawn: sprite and vector state (vsystem, vector), the psikyosh z-buffer, the raiden2 bitmaps, the CPS1/CPS2 last sprite offset and the Cave sprite bank. State that a load computed and the running machine did not, or not the same way: deco_ace palette, tc0110pcr pens, tc0480scp scroll values, k056832 page layout. And midyunit's 8 MB graphics regions, filled only in part and not cleared.
 
-Checked with the bot, reloads every 240 frames and frameskip, on top of the first two pull requests: some device item differs in **53** sets without the pull request, in **8** with it: ymfm (5, the fifth pull request), the scheduler (`joemacr`, `btoads`, the fourth) and `ripoff`, still under investigation (after a load its CPU and netlist sound reach the frame at slightly different times, only with a filled heap).
+Checked with the bot, rollbacks, a fresh load and frameskip, on top of the first two pull requests: some device item differs in **62** sets without the pull request, in **23** with it: ymfm (20, the fifth pull request), the scheduler (`joemacr`, `btoads`, the fourth) and `ripoff`, still under investigation (after a load its CPU and netlist sound reach the frame at slightly different times).
 
 ### 4. Core: identical runs give identical save states
 
 The scheduler's quantum list (temporary boosts around handshakes between CPUs) was not saved, so a load changed how the CPUs interleaved; inactive timers saved an index that depended on their history or on uninitialised memory; `spin_until_time` took its trigger from a counter shared by all devices; the TMS34010 kept the leftover cycles of its last blit; stream output buffers kept stale samples past the live ones.
 
-Checked with the bot, on top of the first three pull requests: without this one, some of the machine's own items differ between runs in all 256 sets (about 140 per set); with it, **all 256 sets give identical save states, byte for byte**. With reloads and frameskip, the sets where some device item differs go from **8** to **6**: ymfm (5, the fifth pull request) and `ripoff`, still open (after a load its CPU and netlist sound reach the frame at slightly different times, only with a filled heap).
+Checked with the bot, on top of the first three pull requests: without this one, some of the machine's own items differ between runs in all 256 sets (about 140 per set); with it, **all 256 sets give identical save states, byte for byte**. With rollbacks, a fresh load and frameskip, the sets where some device item differs go from **23** to **21**: ymfm (20, the fifth pull request) and `ripoff`, still open.
 
 ### 5. ymfm: state missing from its save states
 
 For [ymfm](https://github.com/aaronsgiles/ymfm), which MAME keeps a copy of in `3rdparty/ymfm`. The OPM and OPZ noise LFO waveform is filled in as the LFO runs, so it is state, not a constant table; the PCM engine (YMF278B) saved neither its registers nor the bookkeeping that decides when channels are prepared.
 
-Checked with the bot, reloads and frameskip, on top of the four MAME pull requests: the 5 sets that still differed because of ymfm (`bbmanw`, `ddragon2` and `unsquad` with a YM2151, `s1945` and `tengai` with a YMF278B) give identical states. **Of the 256 sets, only `ripoff` still differs after loads**, and it is still open.
+Checked with the bot, rollbacks, a fresh load and frameskip, on top of the four MAME pull requests: the 20 sets that still differed because of ymfm (12 with a YM2151, among them `ddragon2` and `unsquad`; 8 with a YMF278B, among them `s1945` and `soldivid`) give identical states. **Of the 256 sets, only `ripoff` still differs after loads**, and it is still open.
 
 AI disclosure: the fixes, the tools and this page were made with the help of Claude Opus 5.5.

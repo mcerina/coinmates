@@ -4,15 +4,23 @@
 --   STATE_FRAMES  frames to save and dump at (default "2 60 300 600")
 --   STATE_DUMP    directory of the dumps
 --   STATE_RELOAD  a period in frames, a multiple of 8: every period (4 frames past it), save the
---                 state and load it back right after, so that the run goes on from the loaded
---                 state; frames are counted by the state's own frame number, so a run with
---                 reloads compares with one without
+--                 state, and STATE_BACK frames later (default 1) load it back, so that the run
+--                 plays those frames again from the loaded state, as rollback netplay does;
+--                 frames are counted by the state's own frame number, so a run with reloads
+--                 compares with one without
 --   STATE_BOT     if set, play: coins and starts for every player, then joystick and buttons
 --                 that depend only on the set and the frame
+--   STATE_LOAD    the name of a state saved at one of STATE_FRAMES (as f601): load it right after
+--                 power-on and go on from there, as after quitting MAME and starting it again
 --
 -- The inputs of a frame are not in save states: they come from the input ports, which are
--- updated once a frame. After a load, the ports hold what they had before it, so the bot changes
--- its inputs every 8 frames only, and the reloads fall in the middle of those 8 frames.
+-- updated at the end of each frame, before this script, from what the bot set the frame before.
+-- So the frame played after a load gets what the bot set the frame before the load: from then
+-- until the load the bot sets the inputs of the frame that was saved. It changes its inputs every
+-- 8 frames only, and the saves fall in the middle of those 8 frames, so that a save that waits a
+-- frame does not change them. What a port does with its input is not in save states either: a
+-- PORT_IMPULSE counts frames down (up to 60), so with the bot no reload spans the frames from 16
+-- before the first coin to 64 after the last start.
 local frames = {}
 local last = 0
 for f in string.gmatch(os.getenv("STATE_FRAMES") or "2 60 300 600", "%d+") do
@@ -24,7 +32,18 @@ local period = tonumber(os.getenv("STATE_RELOAD") or "")
 if period and period % 8 ~= 0 then
 	error("STATE_RELOAD must be a multiple of 8")
 end
+local back = tonumber(os.getenv("STATE_BACK") or "1")
+if period and (back < 1 or back > period - 8) then
+	error("STATE_BACK must be between 1 and STATE_RELOAD - 8")
+end
 local bot = os.getenv("STATE_BOT")
+local load_name = os.getenv("STATE_LOAD")
+local load_frame = load_name and tonumber(load_name:match("%d+"))
+if load_frame then
+	for f in pairs(frames) do
+		if f <= load_frame then frames[f] = nil end
+	end
+end
 local names
 
 local function dump(frame)
@@ -125,6 +144,12 @@ local function play(frame)
 	end
 end
 
+-- coins (up to 8) and starts are pressed in blocks 12 to 44 of every 75
+local function pressing(frame)
+	local cycle = (frame // 8) % 75
+	return bot and cycle >= 10 and cycle < 53
+end
+
 -- frames are counted by the first screen, whose frame number is in save states: saves and loads
 -- wait for anonymous timers (synchronize()) to expire, so they can happen a frame later than
 -- asked, and the count still follows the state that was loaded
@@ -133,22 +158,33 @@ for _, s in pairs(manager.machine.screens) do
 	screen = screen or s
 end
 local counted = 0
-local reloaded = -1
+local saved, loaded, loading = -1, -1, nil
 local exiting = false
+-- a load can wait for anonymous timers too: hold the saved frame's inputs until it is done
+postload = emu.add_machine_post_load_notifier(function() loading = nil end)
 sub = emu.add_machine_frame_notifier(function()
 	if exiting then return end
 	counted = counted + 1
 	local frame = screen and screen:frame_number() or counted
-	if bot then play(frame) end
+	if load_frame and frame < load_frame then
+		if counted == 2 then manager.machine:load(load_name) end
+		if bot then play(load_frame) end
+		return
+	end
 	if frames[frame] then
 		manager.machine:save("f" .. frame)
 	end
-	if period and frame > period and frame % period == 4 and frame > reloaded then
+	if period and frame > period and frame % period == 4 and frame > saved
+			and not (pressing(frame) or pressing(frame + back)) then
+		saved = frame
 		manager.machine:save("reload")
-	elseif period and frame > period and frame % period == 5 and frame - 1 > reloaded then
-		reloaded = frame - 1
+	elseif period and saved > loaded and frame >= saved + back then
+		loaded = saved
+		loading = true
 		manager.machine:load("reload")
 	end
+	local hold = loading or (period and saved > loaded and frame + 1 >= saved + back)
+	if bot then play(hold and saved or frame) end
 	-- the save runs after this frame: items filled in by their device's pre-save (ymfm's blob)
 	-- are up to date a frame later
 	if dumpdir and frames[frame - 1] then dump(frame - 1) end
