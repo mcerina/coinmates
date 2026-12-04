@@ -36,7 +36,7 @@ ROMPATH=/path/to/roms BOT=1 RELOAD=240 FRAMESKIP=3 IGNORE='...' STATE_FRAMES='60
 | 1 | [Data missing from save states](#1-data-missing-from-save-states) | ready |
 | 2 | [State saved before anything initialises it](#2-state-saved-before-anything-initialises-it) | ready |
 | 3 | [Video: state that depends on drawing, or differs after a load](#3-video-state-that-depends-on-drawing-or-differs-after-a-load) | ready |
-| 4 | Core: scheduler and timers, identical states for identical runs | in preparation |
+| 4 | [Core: identical runs give identical save states](#4-core-identical-runs-give-identical-save-states) | ready |
 | 5 | ymfm (its own repository): state missing from its save states | in preparation |
 
 ### 1. Data missing from save states
@@ -58,5 +58,11 @@ Checked with `dethash.sh` on the 256 sets: on MAME's master of 4 December 2026, 
 Drawing that changed the machine: `machine().rand()` used for noise on screen (tecmo_mix, macrossp), the System 16A sprite chip writing back to sprite RAM (now always drawn). Scratch space of drawing saved, so that the state depended on which frames were drawn: sprite and vector state (vsystem, vector), the psikyosh z-buffer, the raiden2 bitmaps, the CPS1/CPS2 last sprite offset and the Cave sprite bank. State that a load computed and the running machine did not, or not the same way: deco_ace palette, tc0110pcr pens, tc0480scp scroll values, k056832 page layout. And midyunit's 8 MB graphics regions, filled only in part and not cleared.
 
 Checked with the bot, reloads every 240 frames and frameskip, on top of the first two pull requests: some device item differs in **53** sets without the pull request, in **8** with it: ymfm (5, the fifth pull request), the scheduler (`joemacr`, `btoads`, the fourth) and `ripoff`, still under investigation (after a load its CPU and netlist sound reach the frame at slightly different times, only with a filled heap).
+
+### 4. Core: identical runs give identical save states
+
+The scheduler's quantum list (temporary boosts around handshakes between CPUs) was not saved, so a load changed how the CPUs interleaved; inactive timers saved an index that depended on their history or on uninitialised memory; `spin_until_time` took its trigger from a counter shared by all devices; the TMS34010 kept the leftover cycles of its last blit; stream output buffers kept stale samples past the live ones.
+
+Checked with the bot, on top of the first three pull requests: without this one, some of the machine's own items differ between runs in all 256 sets (about 140 per set); with it, **all 256 sets give identical save states, byte for byte**. With reloads and frameskip, the sets where some device item differs go from **8** to **6**: ymfm (5, the fifth pull request) and `ripoff`, still open (after a load its CPU and netlist sound reach the frame at slightly different times, only with a filled heap).
 
 AI disclosure: the fixes, the tools and this page were made with the help of Claude Opus 5.5.

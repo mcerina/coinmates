@@ -13,6 +13,7 @@
 #   FRAMESKIP=<n>  the second and third runs skip drawing frames (-frameskip n): then what
 #                  differs is also what depends on drawing; compare at frames that the cycle of
 #                  n + 1 does not always draw
+#   KEEP=1         keep the dumps (out/<name>/<set>/r*/dump), for itemdiff.py
 #   IGNORE=<re>    leave out the device items whose names match: with FRAMESKIP, those that
 #                  only drawing reads, which a skipped frame leaves as they were, for instance
 #     'm_last_partial_scan$|spritegen.*/m_sprite_bitmap$|^:/0/m_(prepare_sprites|spriteram_buffered)$'
@@ -22,7 +23,7 @@ BIN=$(realpath "$1"); NAME=$2; LIST=$3; JOBS=${4:-$(nproc)}
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROMPATH=$(realpath "${ROMPATH:-roms}")
 OUT=$PWD/out/$NAME; mkdir -p "$OUT"; : > "$OUT.tsv"
-export BIN HERE ROMPATH OUT RELOAD FRAMESKIP IGNORE
+export BIN HERE ROMPATH OUT RELOAD FRAMESKIP IGNORE KEEP
 export SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/tmp}
 [ -n "$BOT" ] && export STATE_BOT=1
 one() {
@@ -37,7 +38,7 @@ one() {
       -state_directory $d/r$r/sta > $d/r$r.log 2>&1
   done
   printf '%s\t%s\n' $g "$(python3 $HERE/runsdiff.py $d)" >> "$OUT.tsv"
-  rm -f $d/r*/dump/*.bin
+  [ -n "$KEEP" ] || rm -f $d/r*/dump/*.bin
 }
 export -f one
 grep -v '^#' "$LIST" | grep . | xargs -P "$JOBS" -I{} bash -c 'one {}'
