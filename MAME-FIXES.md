@@ -1,0 +1,44 @@
+# Fixes to MAME found by Coinmates
+
+Coinmates is rollback netplay for MAME's co-op arcade games. Rollback only works if every player's copy of MAME, going back to a saved state and playing the same inputs again, ends up exactly where the others are, down to the last bit, and keeps getting there for hours. So Coinmates saves and loads the whole state many times a second and compares the players' states all the time. That is a very strict test of MAME's save states and of its determinism, and it found bugs in MAME itself: data missing from save states, members that start from whatever was in memory, state that depends on what was drawn or on how the scheduler sliced time.
+
+These bugs matter without netplay too: a save state that doesn't restore the game exactly, a game that doesn't start the same way twice, an input recording (`-playback`) that goes another way on another machine. This page explains how we found and checked them, and lists the pull requests that offer the fixes to MAME, rewritten on MAME's current master and in MAME's style.
+
+## How we found them
+
+All in Coinmates, on the 256 co-op sets it ships, at 2 and at 4 players:
+
+- **The players' states, compared.** In a session every player hashes the whole save state every 30 frames and the hashes are compared. Test sessions run 2 to 4 instances on one machine with a deterministic bot as players, over simulated networks (delay, jitter, loss), and over real ones.
+- **A sync test, as GGPO's.** On every frame, go back 1 or 8 frames, run them again with the same inputs, and compare the state with the one of the first pass.
+- **Starts with different memory.** The same set started several times with the heap filled with a different byte each time (`MALLOC_PERTURB_`): a member nobody initialised takes the fill, and the states differ from the first frame.
+- **Different systems.** The same session on Linux, on Windows (under Wine) and on macOS, compared hash by hash.
+
+Every difference was followed to the item of the state that differed, then to the code. Every set had to pass all of this before Coinmates listed it.
+
+## How to check them in plain MAME
+
+[`netplay/upstream/dethash.sh`](netplay/upstream/dethash.sh) needs only a MAME build, the ROMs, and Linux with glibc. It runs each set three times from power-on without inputs, the second and third with the heap filled with a different byte, and at frames 2, 60, 300 and 600 a Lua script ([`statehash.lua`](netplay/upstream/statehash.lua)) dumps every save state item by name. The three runs should be identical; the script lists the items that are not.
+
+```
+ROMPATH=/path/to/roms netplay/upstream/dethash.sh ./mame current sets.txt
+```
+
+## The pull requests
+
+| | What | Status |
+|---|---|---|
+| 1 | Data missing from save states | in preparation |
+| 2 | [State saved before anything initialises it](#2-state-saved-before-anything-initialises-it) | ready |
+| 3 | Drivers whose state depends on what is drawn or on unfilled ROM regions | in preparation |
+| 4 | Core: scheduler and timers, identical states for identical runs | in preparation |
+| 5 | ymfm (its own repository): state missing from its save states | in preparation |
+
+### 2. State saved before anything initialises it
+
+Members registered in save states that nothing sets before the first save. Fixed in the Z80, i386 (x87 selectors), 68000 (FPU data registers, MMU page cache, rerun list), PSX (CPU registers and caches, GTE, DMA, MDEC, GPU, SPU), TMS57002, uPD7725, Z180 and its ASCI, ICS2115, POKEY, TMS5220, Imagetek I4100, Intel flash, `device_rom_interface`, DECO16IC, Seibu COP, DCS, the Neo Geo memory card and the PVC protection. The PSX SPU cleared only half of its registers on reset. The DS2404 took its start time from the host's clock rather than from the machine's, so input playback did not give the same time again.
+
+Most of them only make the states differ while the games play the same: the Z80's data latches alone differ in 121 of the 256 sets, the Neo Geo memory card's data in 35 when no card is inserted. Some change what the game does: the Z180's ASCI could start its receive timer from leftover memory (`cadash`).
+
+Checked with `dethash.sh` on the 256 sets: on MAME's master of 4 December 2026, some device item differs between the runs in **190** sets; with the pull request, in **2** (`narc` and `smashtv`, for their graphics region, which is the third pull request's).
+
+AI disclosure: the fixes, the tools and this page were made with the help of Claude Opus 5.5.
