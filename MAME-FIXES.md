@@ -37,7 +37,7 @@ ROMPATH=/path/to/roms BOT=1 RELOAD=240 FRAMESKIP=3 IGNORE='...' STATE_FRAMES='60
 | 2 | [State saved before anything initialises it](#2-state-saved-before-anything-initialises-it) | ready |
 | 3 | [Video: state that depends on drawing, or differs after a load](#3-video-state-that-depends-on-drawing-or-differs-after-a-load) | ready |
 | 4 | [Core: identical runs give identical save states](#4-core-identical-runs-give-identical-save-states) | ready |
-| 5 | ymfm (its own repository): state missing from its save states | in preparation |
+| 5 | [ymfm (its own repository): state missing from its save states](#5-ymfm-state-missing-from-its-save-states) | ready |
 
 ### 1. Data missing from save states
 
@@ -64,5 +64,11 @@ Checked with the bot, reloads every 240 frames and frameskip, on top of the firs
 The scheduler's quantum list (temporary boosts around handshakes between CPUs) was not saved, so a load changed how the CPUs interleaved; inactive timers saved an index that depended on their history or on uninitialised memory; `spin_until_time` took its trigger from a counter shared by all devices; the TMS34010 kept the leftover cycles of its last blit; stream output buffers kept stale samples past the live ones.
 
 Checked with the bot, on top of the first three pull requests: without this one, some of the machine's own items differ between runs in all 256 sets (about 140 per set); with it, **all 256 sets give identical save states, byte for byte**. With reloads and frameskip, the sets where some device item differs go from **8** to **6**: ymfm (5, the fifth pull request) and `ripoff`, still open (after a load its CPU and netlist sound reach the frame at slightly different times, only with a filled heap).
+
+### 5. ymfm: state missing from its save states
+
+For [ymfm](https://github.com/aaronsgiles/ymfm), which MAME keeps a copy of in `3rdparty/ymfm`. The OPM and OPZ noise LFO waveform is filled in as the LFO runs, so it is state, not a constant table; the PCM engine (YMF278B) saved neither its registers nor the bookkeeping that decides when channels are prepared.
+
+Checked with the bot, reloads and frameskip, on top of the four MAME pull requests: the 5 sets that still differed because of ymfm (`bbmanw`, `ddragon2` and `unsquad` with a YM2151, `s1945` and `tengai` with a YMF278B) give identical states. **Of the 256 sets, only `ripoff` still differs after loads**, and it is still open.
 
 AI disclosure: the fixes, the tools and this page were made with the help of Claude Opus 5.5.
