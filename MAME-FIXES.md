@@ -32,13 +32,13 @@ ROMPATH=/path/to/roms BOT=1 RELOAD=16 BACK=8 FRESH=601 FRAMESKIP=3 IGNORE='...' 
 
 ## The pull requests
 
-| | What | Status |
+| | What | Pull request |
 |---|---|---|
-| 1 | [Data missing from save states](#1-data-missing-from-save-states) | ready |
-| 2 | [State saved before anything initialises it](#2-state-saved-before-anything-initialises-it) | ready |
-| 3 | [Video: state that depends on drawing, or differs after a load](#3-video-state-that-depends-on-drawing-or-differs-after-a-load) | ready |
-| 4 | [Core: identical runs give identical save states](#4-core-identical-runs-give-identical-save-states) | ready |
-| 5 | [ymfm (its own repository): state missing from its save states](#5-ymfm-state-missing-from-its-save-states) | ready |
+| 1 | [Data missing from save states](#1-data-missing-from-save-states) | [mamedev/mame#17101](https://github.com/mamedev/mame/pull/17101) |
+| 2 | [State saved before anything initialises it](#2-state-saved-before-anything-initialises-it) | [mamedev/mame#17100](https://github.com/mamedev/mame/pull/17100) |
+| 3 | [Video: state that depends on drawing, or differs after a load](#3-video-state-that-depends-on-drawing-or-differs-after-a-load) | [mamedev/mame#17102](https://github.com/mamedev/mame/pull/17102) |
+| 4 | [Core: identical runs give identical save states](#4-core-identical-runs-give-identical-save-states) | [mamedev/mame#17103](https://github.com/mamedev/mame/pull/17103) |
+| 5 | [ymfm (its own repository): state missing from its save states](#5-ymfm-state-missing-from-its-save-states) | [aaronsgiles/ymfm#86](https://github.com/aaronsgiles/ymfm/pull/86) |
 
 ### 1. Data missing from save states
 
