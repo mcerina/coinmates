@@ -152,22 +152,40 @@ end
 
 -- frames are counted by the first screen, whose frame number is in save states: saves and loads
 -- wait for anonymous timers (synchronize()) to expire, so they can happen a frame later than
--- asked, and the count still follows the state that was loaded
+-- asked, and the count still follows the state that was loaded. Without a screen (ripoff draws
+-- through a vector device only) they are counted here, and a load goes back to the count at the
+-- time it loaded.
 local screen
 for _, s in pairs(manager.machine.screens) do
 	screen = screen or s
 end
-local counted = 0
+local calls, counted, times = 0, 0, {}
 local saved, loaded, loading = -1, -1, nil
 local exiting = false
 -- a load can wait for anonymous timers too: hold the saved frame's inputs until it is done
-postload = emu.add_machine_post_load_notifier(function() loading = nil end)
+postload = emu.add_machine_post_load_notifier(function()
+	loading = nil
+	if screen then return end
+	if load_frame and counted < load_frame then
+		counted, times = load_frame, {}
+		return
+	end
+	local now = manager.machine.time:as_double()
+	while #times > 1 and times[#times].t > now + 1e-9 do
+		table.remove(times)
+	end
+	counted = times[#times].n
+end)
 sub = emu.add_machine_frame_notifier(function()
 	if exiting then return end
+	calls = calls + 1
 	counted = counted + 1
+	if not screen then
+		table.insert(times, { t = manager.machine.time:as_double(), n = counted })
+	end
 	local frame = screen and screen:frame_number() or counted
 	if load_frame and frame < load_frame then
-		if counted == 2 then manager.machine:load(load_name) end
+		if calls == 2 then manager.machine:load(load_name) end
 		if bot then play(load_frame) end
 		return
 	end
